@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Carry the One">
-<meta name="ctone-pwa" content="2.3">
+<meta name="ctone-pwa" content="2.4">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -509,8 +509,9 @@ h2.title{font-family:var(--font-num);font-weight:900;font-size:40px;line-height:
 /* ---------- constants ---------- */
 const PB_BONUS=25;
 const GOALS=[25,50,100,200];
-const APP_VERSION='2.3';
+const APP_VERSION='2.4';
 const CHANGELOG=[
+  ['2.4','Dec 2, 2026',['Gate Runner: your number is now a crowd of runners you can see grow and shrink. Past 100 they regroup into tens, hundreds and more, like carrying in column addition']],
   ['2.3','Nov 16, 2026',['Polish pass: fairer Gate Runner walls (one slip per set is forgiven), Dungeon monsters that give harder problems more time, gentler first bosses','Fixes for the phone header, duel name boxes, crowded HUD pills and more, plus Arcade high scores in Stats']],
   ['2.2','Nov 12, 2026',['Two new Arcade games: Gate Runner and Dungeon Duel','Ink Invaders adds armored invaders, and every game keeps getting harder, with Overdrive levels past 9']],
   ['2.1','Nov 9, 2026',['Ink Invaders: every kind of problem fires its own laser color','Punchier hits, diver warnings, danger-line alarm, drifting stars, power-up countdown']],
@@ -2026,7 +2027,7 @@ const ARC_LIST=[
    desc:'Invaders carry problems. Type an answer and fire: your laser hits the invader it solves. Armored ones take two hits, divers swoop at you, and every fifth wave brings a boss.',
    best:()=>[['High score',save.arcade.inv.best.toLocaleString()],['Best wave',save.arcade.inv.bestWave||'–'],['Games',save.arcade.inv.plays]]},
   {id:'runner',name:'Gate Runner',canvas:'arc-prev-runner',act:'data-ag="runner"',
-   desc:'You carry a number. Gates come at you in pairs: type the result of the one you want and run through it. Pick the bigger result, because after four gates an ink wall takes a bite out of your number. One slip per set is fine. Two and the wall is usually too strong.',
+   desc:'Your number is a crowd of runners. Gates come at you in pairs: type the result of the one you want and run through it. Pick the bigger result, because after four gates an ink wall takes a bite out of your number. One slip per set is fine. Two and the wall is usually too strong.',
    best:()=>[['High score',save.arcade.runner.best.toLocaleString()],['Best set',save.arcade.runner.bestStep||'–'],['Games',save.arcade.runner.plays]]},
   {id:'dungeon',name:'Dungeon Duel',canvas:'arc-prev-dungeon',act:'data-ag="dungeon"',
    desc:'Fight down the dungeon one monster at a time. Every right answer swings your sword and knocks back the monster\'s attack meter, and fast answers crit for double. Let the meter fill and it strikes.',
@@ -2099,8 +2100,8 @@ function arcPrevOthers(t,C,fr,seed){
     [['× 3','mul'],['+ 25','add']].forEach(([lb,op],i)=>{const cx=x0+rw*(i?0.75:0.25),bw=rw*0.42;c.save();c.strokeStyle=C.ink;c.lineWidth=2.5;
       smoothClosed(c,[[cx-bw/2,gy-20],[cx+bw/2,gy-20],[cx+bw/2,gy+14],[cx-bw/2,gy+14]],1.5,seed+i*5);c.fillStyle=OPCOL[op];c.fill();c.stroke();
       c.fillStyle='#FFFFFF';c.font=`900 22px ${C.font}`;c.textAlign='center';c.textBaseline='middle';c.fillText(lb,cx,gy-3);c.restore();});
-    const rx=x0+rw*0.25,ry=H*0.78;rgDrawRunner(c,rx,ry,22,{seed,ink:C.ink,surface:C.surface,hl:C.hl,frame:fr});
-    drawBubble(c,rx,ry-58,'14',{fs:16,font:C.font,W,surface:C.hl,border:C.ink,ink:C.hlInk||C.ink});}
+    const rx=x0+rw*0.25,ry=H*0.74;rgDrawCrowdStatic(c,rx,ry,14,W*0.85,C,t);
+    drawBubble(c,rx,ry-62,'14',{fs:16,font:C.font,W,surface:C.hl,border:C.ink,ink:C.hlInk||C.ink});}
   k=arcPrevCtx('arc-prev-dungeon');
   if(k){const {c,W,H}=k,R=Math.min(H*0.26,W*0.18);
     c.save();c.translate(W*0.58,H*0.38+Math.sin(t*2)*3);ddDrawMonster(c,{kind:'mul',op:'mul',seed:7,boss:false},R,C,seed,t,false);c.restore();
@@ -2942,7 +2943,7 @@ AG.runner={
   pauseHelp:'<p class="muted" style="font-size:13px">Type the result of the gate you want, then Go.<br>The bigger result is the best gate. One slip per set is fine; two and the wall is usually too strong.<br>J or Jump hops over a row.</p>',
   hudExtra(S){return '<span class="pips" title="This set\'s gates">'+[0,1,2,3].map(i=>`<i class="${S.marks[i]||''}"></i>`).join('')+'</span>';},
   init(S){Object.assign(S,{N:rnd(6,12)*(S.diff==='hard'?3:S.diff==='standard'?2:1),seg:0,gateN:0,B:0,row:null,lane:0,runX:null,scroll:0,
-      dist:0,walls:0,best:0,jumpT:0,special:1,hint:'',slips:0,marks:[],lastLv:0,deco:Array.from({length:10},(_,i)=>({y:Math.random(),side:i%2,k:i%3,seed:i*13}))});
+      dist:0,walls:0,best:0,jumpT:0,special:1,hint:'',slips:0,marks:[],crowd:[],fall:[],crowdN:null,crowdU:1,crowdMix:[],crowdSz:22,crowdGap:18,lastLv:0,deco:Array.from({length:10},(_,i)=>({y:Math.random(),side:i%2,k:i%3,seed:i*13}))});
     S.runX=rgLaneX(S,0);rgStartSet(S);},
   stepLabel(S){const lv=rgLevel(S);return 'Set '+S.seg+' · '+(lv>9?'OD ':'Lv ')+lv;},
   canFire(S){const r=S.row;if(!r||r.chosen||r.jumped)return false;
@@ -2971,6 +2972,7 @@ AG.runner={
     const H=S.H;
     const tx=rgLaneX(S,S.lane);S.runX+=(tx-S.runX)*Math.min(1,dt*12);
     S.jumpT=Math.max(0,S.jumpT-dt);
+    rgCrowdStep(S,dt);
     const r=S.row;if(!r)return;
     if(S.banner&&S.banner.t<1.1&&!r.dash&&r.p===0)return;
     const speed=r.dash?1/0.38:1/r.dur;
@@ -3035,13 +3037,102 @@ AG.runner={
     }
     // runner
     const ry=H*0.8,jump=S.jumpT>0?Math.sin((1-S.jumpT/0.6)*Math.PI)*34:0;
-    c.save();c.globalAlpha=.18;c.fillStyle=C.ink;c.beginPath();c.ellipse(S.runX,ry+22,16-jump*0.2,5,0,0,7);c.fill();c.restore();
-    rgDrawRunner(c,S.runX,ry-jump,28,{seed:boil*5,ink:C.ink,surface:C.surface,hl:C.hl,frame:fr});
-    // your number
-    const nb=drawBubble(c,S.runX,ry-jump-68,neg(S.N),{fs:22,font:C.font,W,surface:C.hl,border:C.ink,ink:C.hlInk||C.ink});
+    const cb=rgDrawCrowd(S,c,C,ry,jump);
+    // your number, exact, above the crowd; the key for grouped runners below it
+    drawBubble(c,S.runX,Math.max(4,cb.top-44),neg(S.N),{fs:22,font:C.font,W,surface:C.hl,border:C.ink,ink:C.hlInk||C.ink});
+    rgDrawLegend(S,c,C,Math.min(H-10,cb.bottom+12));
   }
 };
 function H0(S){return S.H*0.8;}
+/* ---- Gate Runner crowd: your number, drawn as runners ----
+   Up to 100 you see one runner per point. Past that the crowd regroups by place value,
+   the way you carry in column addition: blue runners are worth 10, pink 100, purple 1,000...
+   so 347 is 34 tens and 7 ones. The bubble always shows the exact number. */
+const RG_UNITS=[[1,null,'',"ONE"],[10,'#2F9BF0','10','TEN'],[100,'#FF4A9B','100','HUNDRED'],[1000,'#9B5CFF','1K','THOUSAND'],[10000,'#FF8A12','10K','TEN-THOUSAND'],[100000,'#22C46E','100K','HUNDRED-THOUSAND']];
+const rgUnit=u=>RG_UNITS.find(x=>x[0]===u)||RG_UNITS[RG_UNITS.length-1];
+const rgScale=u=>u===1?1:1+0.2*Math.log10(u);
+function rgCrowdMix(N){
+  N=Math.max(0,Math.floor(N));
+  if(N<=100)return N?[[1,N]]:[];
+  const u=Math.pow(10,String(N).length-2),out=[[u,Math.floor(N/u)]],small=Math.floor((N%u)/(u/10));
+  if(small)out.push([u/10,small]);
+  return out;
+}
+/* size of one ones-runner and the slot spacing, so the whole crowd fits its lane */
+function rgCrowdLayout(W,mix){
+  const n=mix.reduce((a,m)=>a+m[1],0)||1,sc=Math.max(...mix.map(m=>rgScale(m[0])),1);
+  const maxR=Math.min(W*0.86,440)*0.5*0.42;
+  const sz=Math.max(7,Math.min(n<=1?26:22,maxR/(0.8*sc*Math.sqrt(n))));
+  return{sz,gap:0.8*sz*sc,n};
+}
+function rgSlot(i,gap){const a=i*2.39996,r=gap*Math.sqrt(i+(i?0.5:0));return[Math.cos(a)*r,Math.sin(a)*r*0.62];}
+function rgMini(c,x,y,d,u,C,fr){
+  const r=d/2,info=rgUnit(u),col=info[1]||C.hl;
+  c.lineWidth=d<13?1.2:1.8;c.strokeStyle=C.ink;c.lineCap='round';
+  const f=fr?1:-1;c.beginPath();
+  c.moveTo(x-r*0.38,y+r*0.62);c.lineTo(x-r*0.38-f*r*0.32,y+r*1.28);
+  c.moveTo(x+r*0.38,y+r*0.62);c.lineTo(x+r*0.38+f*r*0.32,y+r*1.28);c.stroke();
+  c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=col;c.fill();c.stroke();
+  if(info[2]&&r>=6){c.fillStyle='#FFFFFF';c.textAlign='center';c.textBaseline='middle';c.font=`900 ${Math.min(r*1.05,r*2.7/info[2].length)}px ${C.font}`;c.fillText(info[2],x,y+r*0.08);}
+  else{c.fillStyle=C.ink;const e=Math.max(0.9,r*0.15);c.beginPath();c.arc(x-r*0.32,y-r*0.12,e,0,7);c.arc(x+r*0.32,y-r*0.12,e,0,7);c.fill();}
+}
+/* a crowd with no animation state, for the Arcade tab's preview */
+function rgDrawCrowdStatic(c,x,y,N,W,C,t){
+  const mix=rgCrowdMix(N),L=rgCrowdLayout(W,mix),list=[];let i=0;
+  mix.forEach(([u,k])=>{for(let j=0;j<k;j++){const[dx,dy]=rgSlot(i++,L.gap);list.push({u,dx,dy,j:i});}});
+  list.sort((a,b)=>a.dy-b.dy).forEach(m=>rgMini(c,x+m.dx,y+m.dy,L.sz*rgScale(m.u),m.u,C,((t*8+m.j)|0)%2));
+  return L;
+}
+/* match the crowd to S.N: new runners run in from ahead, lost ones get knocked away */
+function rgCrowdSync(S){
+  if(S.N===S.crowdN)return;
+  const gaining=S.crowdN==null||S.N>S.crowdN,mix=rgCrowdMix(S.N),units=new Set([...S.crowd.map(m=>m.u),...mix.map(m=>m[0])]);
+  const ry=S.H*0.8;
+  units.forEach(u=>{
+    const want=(mix.find(m=>m[0]===u)||[0,0])[1],have=S.crowd.filter(m=>m.u===u);
+    if(have.length>want){
+      have.slice(want).forEach(m=>{const i=S.crowd.indexOf(m);S.crowd.splice(i,1);
+        const x=S.runX+m.x,y=ry+m.y;
+        if(gaining)S.fall.push({puff:true,x,y,u,t:0,d:S.crowdSz*rgScale(u)});
+        else S.fall.push({x,y,u,t:-Math.random()*0.15,vx:(Math.random()-.5)*260,vy:-200-Math.random()*200,rot:0,vr:(Math.random()-.5)*14,d:S.crowdSz*rgScale(u)});});
+    } else for(let k=have.length;k<want;k++)
+      S.crowd.push({u,x:(Math.random()-.5)*60,y:gaining?-90-Math.random()*40:0,born:S.t+(gaining?Math.random()*0.35:0),seed:(Math.random()*8)|0});
+  });
+  const top=mix.length?mix[0][0]:1;
+  if(S.crowdN!=null&&top>S.crowdU&&gaining){agFloat('CARRY! 10 '+rgUnit(top/10)[3]+'S = 1 '+rgUnit(top)[3],S.W/2,ry-110,true);sfx('goal');}
+  S.crowdU=top;S.crowdN=S.N;S.crowdMix=mix;
+}
+function rgCrowdStep(S,dt){
+  rgCrowdSync(S);
+  const L=rgCrowdLayout(S.W,S.crowdMix||[]);S.crowdSz=L.sz;S.crowdGap=L.gap;
+  const order=S.crowd.slice().sort((a,b)=>b.u-a.u),k=1-Math.exp(-dt*9);
+  order.forEach((m,i)=>{if(S.t<m.born)return;const[tx,ty]=rgSlot(i,L.gap);m.x+=(tx-m.x)*k;m.y+=(ty-m.y)*k;});
+  S.fall=S.fall.filter(f=>{f.t+=dt;if(f.t<0)return true;if(!f.puff){f.vy+=700*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.rot+=f.vr*dt;}return f.t<(f.puff?0.3:0.8);});
+}
+function rgDrawCrowd(S,c,C,ry,jump){
+  const sz=S.crowdSz||22,n=S.crowd.length;
+  const R=(S.crowdGap||sz)*Math.sqrt(Math.max(1,n)),maxD=sz*Math.max(1,...(S.crowdMix||[]).map(m=>rgScale(m[0])));
+  c.save();c.globalAlpha=.16;c.fillStyle=C.ink;c.beginPath();c.ellipse(S.runX,ry+R*0.62+maxD*0.55,Math.max(14,R+maxD*0.4)-jump*0.2,Math.max(5,R*0.2),0,0,7);c.fill();c.restore();
+  S.crowd.slice().sort((a,b)=>a.y-b.y).forEach(m=>{
+    const age=S.t-m.born;if(age<0)return;
+    const pop=age<0.2?0.4+0.6*Math.min(1,age/0.2)*(1+0.25*Math.sin(Math.min(1,age/0.2)*Math.PI)):1;
+    rgMini(c,S.runX+m.x,ry-jump+m.y,sz*rgScale(m.u)*pop,m.u,C,reduceMotion?0:((S.t*8+m.seed)|0)%2);});
+  S.fall.forEach(f=>{if(f.t<0)return;c.save();
+    if(f.puff){const k=f.t/0.3;c.globalAlpha=1-k;c.strokeStyle=C.ink;c.lineWidth=1.5;c.beginPath();c.arc(f.x,f.y,f.d*(0.5+k),0,7);c.stroke();}
+    else{c.globalAlpha=Math.max(0,1-f.t/0.8);c.translate(f.x,f.y);c.rotate(f.rot);rgMini(c,0,0,f.d,f.u,C,0);}
+    c.restore();});
+  return{top:ry-jump-R*0.62-maxD*0.7,bottom:ry+R*0.62+maxD*0.9};
+}
+function rgDrawLegend(S,c,C,y){
+  const mix=S.crowdMix||[];if(!mix.length||mix[0][0]===1)return;
+  const items=mix.map(m=>m[0]),d=16;c.save();c.font=`800 12px ${C.font}`;c.textBaseline='middle';
+  const parts=items.map(u=>({u,t:'= '+u.toLocaleString(),w:d+4+c.measureText('= '+u.toLocaleString()).width}));
+  let x=S.runX-(parts.reduce((a,p)=>a+p.w,0)+12*(parts.length-1))/2;
+  x=Math.max(8,Math.min(S.W-8-(parts.reduce((a,p)=>a+p.w,0)+12*(parts.length-1)),x));
+  parts.forEach(p=>{rgMini(c,x+d/2,y,d,p.u,C,0);c.font=`800 12px ${C.font}`;c.textBaseline='middle';c.fillStyle=C.ink;c.lineWidth=4;c.strokeStyle=C.surface;c.textAlign='left';c.strokeText(p.t,x+d+4,y+1);c.fillText(p.t,x+d+4,y+1);x+=p.w+12;});
+  c.restore();
+}
+
 function rgApply(N,g){if(g.sym==='+')return N+g.k;if(g.sym==='−')return Math.max(1,N-g.k);if(g.sym==='×')return N*g.k;return Math.max(1,Math.round(N/g.k));}
 function rgDrawGate(S,c,C,boil,g,i,y,x0,rw,r){
   const lx=x0+rw*(i?0.5:0),w=rw*0.5,cx=lx+w/2,chosen=r.chosen===g,faded=r.chosen&&!chosen;
@@ -3314,7 +3405,7 @@ AG.dungeon.results=S=>({carries:Math.round(S.correct*1.2+(S.floor-1)*8),step:S.f
   fact:[S.kills,'Monsters beaten'],ledger:[[`Correct answers (${S.correct} × 1.2)`,Math.round(S.correct*1.2)],[`Floors cleared (${S.floor-1} × 8)`,(S.floor-1)*8]]});
 /* read-only snapshot for automated playtesting */
 window.__ag=()=>ag&&{id:ag.id,hearts:ag.hearts,score:ag.score,over:ag.over,done:ag.done,streak:ag.streak,special:ag.special,jam:ag.jam,
-  N:ag.N,seg:ag.seg,dist:ag.dist,row:ag.row?{kind:ag.row.kind,p:ag.row.p,wall:ag.row.wall,ans:ag.row.prob?fmt(ag.row.prob.ans):null,gates:ag.row.gates?ag.row.gates.map(g=>({label:g.sym+g.k,res:g.res})):null}:null,
+  N:ag.N,crowd:ag.crowd?ag.crowd.length:null,mix:ag.crowdMix||null,seg:ag.seg,dist:ag.dist,row:ag.row?{kind:ag.row.kind,p:ag.row.p,wall:ag.row.wall,ans:ag.row.prob?fmt(ag.row.prob.ans):null,gates:ag.row.gates?ag.row.gates.map(g=>({label:g.sym+g.k,res:g.res})):null}:null,
   floor:ag.floor,state:ag.state,mon:ag.mon?{name:ag.mon.name,hp:ag.mon.hp,max:ag.mon.max,charge:ag.mon.charge,ans:ag.mon.prob?fmt(ag.mon.prob.ans):null,text:ag.mon.prob?ag.mon.prob.text:null}:null};
 
 window.__gen=(op,l)=>{const p=gen(op,l);return{text:p.text,ans:fmt(p.ans),ex:explain(p)};};
