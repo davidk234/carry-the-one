@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Carry the One">
-<meta name="ctone-pwa" content="2.4">
+<meta name="ctone-pwa" content="2.5">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -397,6 +397,21 @@ h2.title{font-family:var(--font-num);font-weight:900;font-size:40px;line-height:
 @media (max-width:520px){.arc-powers{grid-template-columns:1fr}}
 .arc-soon{opacity:.75}
 .arc-play{margin-top:12px}
+.acct{display:grid;gap:10px}
+.acct-form{display:grid;gap:8px}
+.acct-form input{min-width:0;width:100%;font:600 16px var(--font-body);color:var(--fg);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:11px 12px}
+.acct-form input:focus{outline:2px solid var(--fg);outline-offset:1px}
+.acct-main{min-height:44px;font-size:15px}
+.acct-google{min-height:44px;font-size:14.5px;gap:10px}
+.acct-links{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.link{background:none;border:0;padding:4px 0;font-weight:700;font-size:13.5px;color:var(--fg);text-decoration:underline;text-underline-offset:3px}
+.acct-who{display:flex;align-items:center;gap:12px}
+.acct-who b{font-size:15px;word-break:break-all}
+.acct-who p{margin:2px 0 0;font-size:12.5px}
+.acct-av{flex:none;width:40px;height:40px;border-radius:50%;background:var(--hl);color:var(--hl-ink);border:1.5px solid var(--fg);display:grid;place-items:center;font:900 20px var(--font-num)}
+.acct-nudge{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.acct-nudge b{font-size:15px}.acct-nudge p{margin:2px 0 0;font-size:12.5px}
+.acct-nudge .buy{flex:none;padding:9px 14px}
 .pips{display:inline-flex;gap:3px;align-items:center}
 .pips i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--muted);box-sizing:border-box}
 .pips i.ok{background:var(--hl);border-color:var(--fg)}
@@ -509,8 +524,9 @@ h2.title{font-family:var(--font-num);font-weight:900;font-size:40px;line-height:
 /* ---------- constants ---------- */
 const PB_BONUS=25;
 const GOALS=[25,50,100,200];
-const APP_VERSION='2.4';
+const APP_VERSION='2.5';
 const CHANGELOG=[
+  ['2.5','Dec 2, 2026',['Accounts: sign in with email or Google to save your progress and keep it on every device','Fresh start: progress was reset. Your old progress is kept on your device, and you can bring it into your account once you sign in']],
   ['2.4','Dec 2, 2026',['Gate Runner: your number is now a crowd of runners you can see grow and shrink. Past 100 they regroup into tens, hundreds and more, like carrying in column addition']],
   ['2.3','Nov 16, 2026',['Polish pass: fairer Gate Runner walls (one slip per set is forgiven), Dungeon monsters that give harder problems more time, gentler first bosses','Fixes for the phone header, duel name boxes, crowded HUD pills and more, plus Arcade high scores in Stats']],
   ['2.2','Nov 12, 2026',['Two new Arcade games: Gate Runner and Dungeon Duel','Ink Invaders adds armored invaders, and every game keeps getting harder, with Overdrive levels past 9']],
@@ -601,7 +617,10 @@ const pad2=n=>String(n).padStart(2,'0');
 function dayKey(d){return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());}
 function today(){return dayKey(new Date());}
 function yesterday(){const d=new Date();d.setDate(d.getDate()-1);return dayKey(d);}
-function freshSave(){return{v:1,updatedAt:0,carries:0,totalEarned:0,
+/* Bump SAVE_EPOCH to wipe everyone's progress once. Epoch 1 = the v2.5 fresh start (Dec 2026).
+   Saves, save codes and cloud copies from an older epoch are never loaded. Settings (sound, volume) survive. */
+const SAVE_EPOCH=1;
+function freshSave(){return{v:1,epoch:SAVE_EPOCH,updatedAt:0,carries:0,totalEarned:0,
   life:{correct:0,attempts:0,bestStreak:0},
   ops:{add:{c:0,a:0,t:0},sub:{c:0,a:0,t:0},mul:{c:0,a:0,t:0},div:{c:0,a:0,t:0},frac:{c:0,a:0,t:0}},
   bests:{},endless:{},races:{},levels:{easy:{},standard:{},hard:{}},history:[],
@@ -626,10 +645,21 @@ function migrate(s){
   return s;
 }
 const LS_KEY='carry-the-one-save';
-let save=freshSave();
-try{const raw=localStorage.getItem(LS_KEY); if(raw) save=migrate(JSON.parse(raw));}catch(e){}
+/* a brand-new save that keeps this device's settings */
+function freshKeepSettings(prev){const f=freshSave();if(prev&&prev.set&&typeof prev.set==='object')f.set=Object.assign(f.set,prev.set);return f;}
+/* Pre-wipe progress is not deleted: it is set aside on this device, and its owner can bring it into
+   their account (or, in the Claude version, back into play) once, or let it go. */
+const LEGACY_KEY='carry-the-one-legacy';
+const hasProgress=o=>!!(o&&typeof o==='object'&&((o.life&&o.life.attempts>0)||o.carries>0||o.totalEarned>0));
+function getLegacy(){try{const o=JSON.parse(localStorage.getItem(LEGACY_KEY)||'null');return hasProgress(o)?o:null;}catch(e){return null;}}
+function stashLegacy(o){if(!hasProgress(o))return;const cur=getLegacy();if(cur&&(cur.totalEarned||0)>=(o.totalEarned||0))return;
+  try{localStorage.setItem(LEGACY_KEY,JSON.stringify(o));}catch(e){}}
+let save=freshSave(),wipedOld=false;
+try{const raw=localStorage.getItem(LS_KEY); if(raw){const o=JSON.parse(raw);
+  if((o&&o.epoch)===SAVE_EPOCH) save=migrate(o);
+  else{stashLegacy(o);save=freshKeepSettings(o);wipedOld=hasProgress(o);try{localStorage.setItem(LS_KEY,JSON.stringify(save));localStorage.removeItem('carry-the-one-sync');}catch(e){}}}}catch(e){}
 function writeLocal(){try{localStorage.setItem(LS_KEY,JSON.stringify(save));}catch(e){}}
-function persist(){save.updatedAt=Date.now();writeLocal();scheduleCloud();}
+function persist(){save.updatedAt=Date.now();writeLocal();scheduleCloud();scheduleAccountSync();}
 
 /* cloud sync: the viewer's private per-account document */
 const cloud={ref:null,status:'checking'};
@@ -657,11 +687,245 @@ async function initCloud(){
     cloud.ref=ref; cloud.status='cloud';
     if(snap.exists){
       const remote=JSON.parse(JSON.stringify(snap.data()));
-      if((remote.updatedAt||0)>(save.updatedAt||0)&&!g){save=migrate(remote);writeLocal();applyLook();render();}
+      if((remote.epoch)!==SAVE_EPOCH){stashLegacy(remote);flushCloud();if(tab==='stats'&&!g)render();}
+      else if((remote.updatedAt||0)>(save.updatedAt||0)&&!g){save=migrate(remote);writeLocal();applyLook();render();}
       else if((save.updatedAt||0)>(remote.updatedAt||0)) flushCloud();
     } else if(save.updatedAt) flushCloud();
   }catch(e){cloud.status='device';}
   if(tab==='stats'&&!g) render();
+}
+
+
+/* ---------- accounts (website only): Firebase login + cloud save ----------
+   Offline-first: the save on this device is always the working copy. When signed in and online,
+   it merges with the account's copy in Firestore (users/{uid}) and both sides get the result.
+   The merge is three-way against the last synced copy, so two devices that played since the
+   last sync both keep their progress: counters add up, records keep the best, purchases join. */
+/* Firebase web-app config for project carry-the-one-d0512. These values only identify the project and are
+   public by design; the Firestore rules (each user can touch only users/{their uid}) are what protect the data. */
+const FB_CONFIG={apiKey:"AIzaSyD7sKNcXi-ez2rgxAE7Ieyf8aeUPFpQXzo",authDomain:"carry-the-one-d0512.firebaseapp.com",projectId:"carry-the-one-d0512",
+  storageBucket:"carry-the-one-d0512.firebasestorage.app",messagingSenderId:"320071549964",appId:"1:320071549964:web:a2c6d25b12bfb59a1e5a29"};
+const SYNC_KEY='carry-the-one-sync';
+const acct={state:'off',user:null,msg:'',err:'',email:'',busy:false,synced:0,offline:false,confirmOut:false,mode:'in'};
+let fbm=null,fbAuth=null,fbDb=null,syncTimer=null,syncing=false,syncAgain=false;
+const accountsOn=()=>!!(window.__FB_CONFIG||FB_CONFIG)&&IS_PWA&&/^https?:$/.test(location.protocol);
+const fbMod=()=>window.__FB_FAKE||import('./fb.js');
+async function initAccounts(){
+  if(!accountsOn()){acct.state='off';return;}
+  acct.state='loading';
+  try{
+    fbm=await fbMod();
+    const app=fbm.initializeApp(window.__FB_CONFIG||FB_CONFIG);
+    fbAuth=fbm.initializeAuth(app,{persistence:[fbm.indexedDBLocalPersistence,fbm.browserLocalPersistence],popupRedirectResolver:fbm.browserPopupRedirectResolver});
+    fbDb=fbm.getFirestore(app);
+    fbm.onAuthStateChanged(fbAuth,u=>{
+      const was=acct.user&&acct.user.uid;acct.user=u||null;acct.state=u?'in':'out';if(u){acct.mode='in';acct.err='';acct.msg='';}
+      if(u&&u.uid!==was){acct.synced=0;syncAccount();}
+      refreshAcct();});
+  }catch(e){acct.state='error';acct.err='Couldn\'t load sign-in. Your progress is still saved on this device.';refreshAcct();}
+}
+function syncBase(uid){try{const o=JSON.parse(localStorage.getItem(SYNC_KEY)||'null');return o&&o.uid===uid&&o.epoch===SAVE_EPOCH?o.base:null;}catch(e){return null;}}
+function setSyncBase(uid,base){try{localStorage.setItem(SYNC_KEY,JSON.stringify({uid,epoch:SAVE_EPOCH,base}));}catch(e){}}
+function scheduleAccountSync(ms){if(acct.state!=='in')return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncAccount(),ms==null?4000:ms);}
+const inGame=()=>!!(g||inv||ag);
+async function syncAccount(){
+  if(acct.state!=='in'||!acct.user||!fbDb)return;
+  if(syncing){syncAgain=true;return;}
+  if(inGame()){scheduleAccountSync(5000);return;}     // never swap the save out from under a running game
+  syncing=true;acct.busy=true;refreshAcct();
+  const uid=acct.user.uid,start=JSON.parse(JSON.stringify(save)),startAt=save.updatedAt;
+  const linkedElsewhere=start.owner&&start.owner!==uid;  // this device's save belongs to another account
+  const base=syncBase(uid);
+  try{
+    const ref=fbm.doc(fbDb,'users',uid);
+    const merged=await fbm.runTransaction(fbDb,async tx=>{
+      const snap=await tx.get(ref);
+      let cloudSave=null;
+      if(snap.exists()){try{const o=JSON.parse(snap.data().save);if(o&&o.epoch===SAVE_EPOCH)cloudSave=migrate(o);}catch(e){}}
+      let m;
+      if(linkedElsewhere)m=cloudSave||freshKeepSettings(start);
+      else if(!cloudSave)m=start;
+      else m=mergeSaves(base||freshSave(),start,cloudSave);
+      m.owner=uid;m.epoch=SAVE_EPOCH;m.set=start.set;   // settings belong to the device
+      tx.set(ref,{save:JSON.stringify(m),updatedAt:Date.now(),v:APP_VERSION});
+      return m;
+    });
+    let next=merged;
+    if(save.updatedAt!==startAt){next=mergeSaves(start,save,merged);syncAgain=true;}   // played during the sync
+    setSyncBase(uid,merged);
+    const before=save.carries+'|'+save.life.attempts+'|'+save.eq.skin+'|'+save.eq.ink;
+    save=migrate(next);writeLocal();
+    acct.synced=Date.now();acct.offline=false;acct.err='';
+    if(before!==save.carries+'|'+save.life.attempts+'|'+save.eq.skin+'|'+save.eq.ink&&!inGame()&&!$('#layer').innerHTML){applyLook();render();}
+    else renderPurse();
+  }catch(e){
+    const off=!navigator.onLine||(e&&(e.code==='unavailable'||e.code==='deadline-exceeded'||/network|offline|fetch/i.test(String(e.message||e))));
+    acct.offline=off;acct.err=off?'':'Couldn\'t sync just now ('+(e&&e.code||'error')+'). It will try again.';
+    if(e&&e.code==='permission-denied')acct.err='Sync was refused. Check the Firestore rules (setup step 5).';
+  }
+  syncing=false;acct.busy=false;refreshAcct();
+  if(syncAgain){syncAgain=false;scheduleAccountSync(1500);}
+}
+window.addEventListener('online',()=>scheduleAccountSync(500));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&acct.state==='in'&&!syncing){clearTimeout(syncTimer);syncAccount();}
+  else if(document.visibilityState==='visible')scheduleAccountSync(800);});
+
+/* three-way merge: base = the copy both sides last agreed on */
+const MRG_MAX=/^(life\.bestStreak|bests\.[^.]+|endless\.[^.]+|arcade\.\w+\.(best|bestWave|bestStep)|rank\.peak)$/;
+const MRG_MIN=/^races\.[^.]+$/;
+const MRG_ADD=/^(carries|totalEarned|life\.(correct|attempts)|ops\.\w+\.[cat]|freezes|arcade\.\w+\.(plays|kills)|rank\.(runs|rr|shield)|days\.[^.]+\.c|duel\.records\.[^.]+\.\d+)$/;
+const MRG_UNION=/^(owned\.\w+|rank\.claimed)$/;
+const MRG_LOG={history:20,'duel.history':10};
+function mergeSaves(base,local,cloud){
+  if((local.replacedAt||0)!==(cloud.replacedAt||0))return JSON.parse(JSON.stringify((local.replacedAt||0)>(cloud.replacedAt||0)?local:cloud));  // a reset or loaded code wins whole
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const pick=(b,l,c)=>same(l,b)?c:l;
+  const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  const chalScore=r=>r?[(r.solved||0),-(r.time||1e12)]:[-1,0];
+  function m(path,b,l,c){
+    if(l===undefined)return c;if(c===undefined)return l;
+    if(MRG_LOG[path]&&Array.isArray(l)&&Array.isArray(c)){const seen=new Set(),out=[];
+      [...l,...c].sort((x,y)=>(y.at||0)-(x.at||0)).forEach(e=>{const k=JSON.stringify(e);if(!seen.has(k)){seen.add(k);out.push(e);}});return out.slice(0,MRG_LOG[path]);}
+    if(MRG_UNION.test(path)&&Array.isArray(l)&&Array.isArray(c))return [...new Set([...c,...l])];
+    if(typeof l==='number'&&typeof c==='number'){
+      if(MRG_MAX.test(path))return Math.max(l,c);
+      if(MRG_MIN.test(path))return Math.min(l,c);
+      if(MRG_ADD.test(path)){if(typeof b!=='number'&&path==='rank.rr')return pick(b,l,c);return c+(l-(typeof b==='number'?b:0));}
+      return pick(b,l,c);
+    }
+    if(path==='daily'&&isObj(l)&&isObj(c)){
+      if(l.date!==c.date)return JSON.parse(JSON.stringify(l.date>c.date?l:c));
+      const b0=isObj(b)&&b.date===l.date?b.correct:0;
+      return Object.assign({},c,{correct:c.correct+(l.correct-b0),claimed:!!(l.claimed||c.claimed),streak:Math.max(l.streak||0,c.streak||0),last:(l.last||'')>(c.last||'')?l.last:c.last,goal:pick(isObj(b)?b.goal:undefined,l.goal,c.goal)});
+    }
+    if(/^challenges\.[^.]+$/.test(path)&&isObj(l)&&isObj(c)){const a=chalScore(l),z=chalScore(c);return JSON.parse(JSON.stringify(a[0]>z[0]||(a[0]===z[0]&&a[1]>=z[1])?l:c));}
+    if(/^duel\.records\.[^.]+$/.test(path)&&Array.isArray(l)&&Array.isArray(c))return l.map((x,i)=>m(path+'.'+i,Array.isArray(b)?b[i]:undefined,x,c[i]));
+    if(isObj(l)&&isObj(c)){const out={};new Set([...Object.keys(c),...Object.keys(l)]).forEach(k=>{out[k]=m(path?path+'.'+k:k,isObj(b)?b[k]:undefined,l[k],c[k]);});return out;}
+    return JSON.parse(JSON.stringify(pick(b,l,c)));
+  }
+  const out=m('',base,local,cloud);
+  out.updatedAt=Math.max(local.updatedAt||0,cloud.updatedAt||0);
+  out.carries=Math.max(0,out.carries);out.freezes=Math.max(0,Math.min(3,out.freezes));
+  return out;
+}
+
+/* ---- bringing pre-v2.5 progress over ---- */
+let legacyConfirm=false;
+const canTransfer=()=>acct.state==='in'||acct.state==='off'||acct.state==='error';   // off = the Claude version, already signed in to Claude
+function transferLegacy(){
+  const old=getLegacy();if(!old)return;
+  const L=migrate(JSON.parse(JSON.stringify(old)));L.replacedAt=save.replacedAt;L.epoch=SAVE_EPOCH;delete L.owner;
+  const keepSet=save.set,owner=save.owner;
+  const merged=mergeSaves(freshSave(),L,save);     // adds the old counters on top, keeps the best records, joins purchases
+  merged.set=keepSet;if(owner)merged.owner=owner;merged.epoch=SAVE_EPOCH;
+  save=migrate(merged);try{localStorage.removeItem(LEGACY_KEY);}catch(e){}
+  persist();applyLook();render();toast('Old progress moved over');sfx('record');
+}
+function legacyHTML(){
+  const o=getLegacy();if(!o)return '';
+  const facts=[`${(o.carries||0).toLocaleString()} carries`,`${((o.life&&o.life.correct)||0).toLocaleString()} problems solved`];
+  if(o.rank&&typeof o.rank.rr==='number')facts.push(rankInfo(o.rank.rr).label);
+  const where=acct.state==='off'?'':' into your account';
+  let body;
+  if(!canTransfer())body=`<p style="margin:0">Your progress from before the v2.5 reset is still on this device: ${facts.join(', ')}. <b>Sign in or make an account below</b> to bring it over.</p>`;
+  else if(legacyConfirm)body=`<p style="margin:0">Delete the old progress for good? This can't be undone.</p>
+    <div class="btnrow"><button class="buy alt" data-do="legacy-keep">Keep it for now</button><button class="danger solid" data-do="legacy-drop-yes">Delete it</button></div>`;
+  else body=`<p style="margin:0">This device still has progress from before the v2.5 reset: ${facts.join(', ')}. Bring it${where}, or start fresh?</p>
+    <div class="btnrow"><button class="buy" data-do="legacy-move">Bring it over</button><button class="danger" data-do="legacy-drop">Start fresh</button></div>`;
+  return `<section class="section" id="legacy"><div class="section-h"><h3>Your old progress</h3><p>From before v2.5</p></div><div class="card acct">${body}</div></section>`;
+}
+
+/* ---- account UI ---- */
+const AUTH_MSG={'auth/invalid-credential':'That email and password don\'t match.','auth/wrong-password':'That email and password don\'t match.','auth/user-not-found':'No account with that email. Tap Create account.',
+  'auth/invalid-login-credentials':'That email and password don\'t match.','auth/email-already-in-use':'There\'s already an account with that email. Tap Sign in instead.','auth/weak-password':'Use a password with at least 6 characters.',
+  'auth/invalid-email':'That email doesn\'t look right.','auth/missing-password':'Type a password.','auth/missing-email':'Type your email.','auth/popup-closed-by-user':'The Google window was closed before you finished.',
+  'auth/cancelled-popup-request':'The Google window was closed before you finished.','auth/popup-blocked':'Your browser blocked the Google window. Allow pop-ups, or use email and password.',
+  'auth/network-request-failed':'No internet connection. Try again when you\'re online.','auth/too-many-requests':'Too many tries. Wait a minute and try again.',
+  'auth/operation-not-allowed':'This sign-in method isn\'t turned on yet in Firebase (setup step 3).','auth/unauthorized-domain':'This website isn\'t on Firebase\'s allowed list yet (setup step 4).'};
+const authErr=e=>AUTH_MSG[e&&e.code]||('Sign-in didn\'t work'+(e&&e.code?' ('+e.code.replace('auth/','')+')':'')+'.');
+function agoText(t){const s=Math.round((Date.now()-t)/1000);return s<45?'just now':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago';}
+function acctHTML(){
+  if(acct.state==='off')return '';
+  const head=`<div class="section-h"><h3>Account</h3><p>${acct.state==='in'?'Your progress follows you':'Keep your progress on every device'}</p></div>`;
+  if(acct.state==='loading')return `<section class="section" id="acct">${head}<div class="card acct"><p class="muted" style="margin:0">Loading sign-in…</p></div></section>`;
+  if(acct.state==='error')return `<section class="section" id="acct">${head}<div class="card acct"><p class="msg bad" style="margin:0">${esc(acct.err)}</p><div class="btnrow"><button class="buy alt" data-do="acct-retry">Try again</button></div></div></section>`;
+  if(acct.state==='in'){const u=acct.user,who=u.email||u.displayName||'your account';
+    const st=acct.busy?'Syncing…':acct.offline?'Offline. Saved on this device; it will sync when you\'re back online.':acct.err?acct.err:acct.synced?'Synced '+agoText(acct.synced):'Waiting to sync…';
+    return `<section class="section" id="acct">${head}<div class="card acct">
+      <div class="acct-who"><span class="acct-av">${esc((who[0]||'?').toUpperCase())}</span><div><b>${esc(who)}</b><p class="${acct.err?'msg bad':'muted'}">${esc(st)}</p></div></div>
+      ${acct.confirmOut?`<p class="msg">Sign out? Your progress stays safe in your account. This device starts fresh until you sign in again.</p>
+        <div class="btnrow"><button class="buy alt" data-do="acct-out-no">Stay signed in</button><button class="danger solid" data-do="acct-out-yes">Sign out</button></div>`
+      :`<div class="btnrow"><button class="buy alt" data-do="acct-sync"${acct.busy?' disabled':''}>Sync now</button><button class="danger" data-do="acct-out">Sign out</button></div>`}
+    </div></section>`;}
+  const up=acct.mode==='up';
+  return `<section class="section" id="acct">${head}<div class="card acct">
+    <p style="margin:0 0 2px">${up?'Make an account to save your progress. Sign in on any phone or computer and it\'s all there.':'Sign in to save your progress and pick it up on any device.'}</p>
+    <form class="acct-form" data-form="acct" autocomplete="on">
+      <input id="acct-email" type="email" inputmode="email" autocomplete="${up?'username':'email'}" placeholder="Email" value="${esc(acct.email)}" aria-label="Email">
+      <input id="acct-pass" type="password" autocomplete="${up?'new-password':'current-password'}" placeholder="${up?'Password (6 or more characters)':'Password'}" aria-label="Password">
+      <button class="buy acct-main" type="submit"${acct.busy?' disabled':''}>${acct.busy?'One moment…':up?'Create account':'Sign in'}</button>
+    </form>
+    ${acct.err?`<p class="msg bad" style="margin:0">${esc(acct.err)}</p>`:acct.msg?`<p class="msg good" style="margin:0">${esc(acct.msg)}</p>`:''}
+    <button class="buy alt acct-google" data-do="acct-google"${acct.busy?' disabled':''}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.5z"/><path fill="#34A853" d="M12 23.5c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.4 1.1-3.9 1.1-3 0-5.5-2-6.4-4.7H1.8v3a11.5 11.5 0 0 0 10.2 6.3z"/><path fill="#FBBC05" d="M5.6 14.2a6.9 6.9 0 0 1 0-4.4v-3H1.8a11.5 11.5 0 0 0 0 10.4l3.8-3z"/><path fill="#EA4335" d="M12 5.1c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.5 11.5 0 0 0 1.8 6.8l3.8 3c.9-2.7 3.4-4.7 6.4-4.7z"/></svg>Continue with Google</button>
+    <div class="acct-links"><button class="link" data-do="acct-mode">${up?'Have an account? Sign in':'New here? Create an account'}</button>${up?'':`<button class="link" data-do="acct-forgot">Forgot password?</button>`}</div>
+  </div></section>`;
+}
+let lastNudge='';
+function acctNudge(){lastNudge=acctNudgeHTML();return lastNudge;}
+function acctNudgeHTML(){
+  const old=getLegacy();
+  if(old&&canTransfer())return `<div class="card acct-nudge"><div><b>Your old progress is waiting</b><p class="muted">Bring your progress from before v2.5 back, or start fresh.</p></div><button class="buy" data-tab="stats" data-jump="legacy">Choose</button></div>`;
+  if(acct.state!=='out'||!(save.life.attempts||old))return '';
+  return old?`<div class="card acct-nudge"><div><b>Your old progress is waiting</b><p class="muted">Sign in to bring your progress from before v2.5 into your account.</p></div><button class="buy" data-tab="stats" data-jump="legacy">Sign in</button></div>`
+    :`<div class="card acct-nudge"><div><b>Save your progress</b><p class="muted">Sign in so it's safe if you switch phones or clear your browser.</p></div><button class="buy" data-tab="stats" data-jump="acct">Sign in</button></div>`;
+}
+/* re-draw just the account card, so typing in the form is never interrupted */
+function refreshAcct(){
+  if(tab==='stats'&&!g&&!$('#layer').innerHTML){const el=document.getElementById('acct'),html=acctHTML();
+    if(el){const keepE=document.getElementById('acct-email'),focusId=document.activeElement&&document.activeElement.id;if(keepE)acct.email=keepE.value;
+      const pw=document.getElementById('acct-pass'),pv=pw?pw.value:'';
+      const t=document.createElement('div');t.innerHTML=html;el.replaceWith(t.firstElementChild||t);
+      const lg=document.getElementById('legacy'),lh=legacyHTML();if(lg){const t2=document.createElement('div');t2.innerHTML=lh;if(lh)lg.replaceWith(t2.firstElementChild);else lg.remove();}
+      const pw2=document.getElementById('acct-pass');if(pw2&&pv&&acct.state==='out')pw2.value=pv;if(focusId){const f=document.getElementById(focusId);if(f)f.focus();}}
+    else render();}
+  else if(tab==='play'&&!g&&!$('#layer').innerHTML){if(acctNudgeHTML()!==lastNudge)render();}
+  const sp=document.querySelector('[data-sync-note]');if(sp)sp.textContent=syncNote();
+}
+function syncNote(){return acct.state==='in'?'Saved to your account and on this device. It syncs whenever you\'re online.':null;}
+async function acctSubmit(){
+  if(acct.busy)return;
+  const email=(document.getElementById('acct-email')||{}).value||'',pass=(document.getElementById('acct-pass')||{}).value||'';
+  acct.email=email.trim();acct.err='';acct.msg='';
+  if(!acct.email){acct.err='Type your email.';refreshAcct();return;}
+  if(!pass){acct.err='Type a password.';refreshAcct();return;}
+  acct.busy=true;refreshAcct();
+  try{
+    if(acct.mode==='up')await fbm.createUserWithEmailAndPassword(fbAuth,acct.email,pass);
+    else await fbm.signInWithEmailAndPassword(fbAuth,acct.email,pass);
+    toast(acct.mode==='up'?'Account made. Your progress is saved.':'Signed in');sfx('goal');
+  }catch(e){acct.err=authErr(e);}
+  acct.busy=false;refreshAcct();
+}
+document.addEventListener('submit',e=>{if(e.target&&e.target.dataset&&e.target.dataset.form==='acct'){e.preventDefault();acctSubmit();}});
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='acct-email')acct.email=e.target.value;});
+async function acctAction(d){
+  if(d==='acct-mode'){acct.mode=acct.mode==='up'?'in':'up';acct.err='';acct.msg='';refreshAcct();return;}
+  if(d==='acct-retry'){acct.err='';initAccounts().then(refreshAcct);return;}
+  if(d==='acct-google'){if(acct.busy)return;acct.err='';acct.msg='';acct.busy=true;refreshAcct();
+    try{await fbm.signInWithPopup(fbAuth,new fbm.GoogleAuthProvider());toast('Signed in');sfx('goal');}catch(e){acct.err=authErr(e);}
+    acct.busy=false;refreshAcct();return;}
+  if(d==='acct-forgot'){const em=((document.getElementById('acct-email')||{}).value||'').trim();acct.err='';acct.msg='';
+    if(!em){acct.err='Type your email above first, then tap Forgot password.';refreshAcct();return;}
+    try{await fbm.sendPasswordResetEmail(fbAuth,em);acct.msg='If there\'s an account for '+em+', a reset link is on its way. Check spam too.';}catch(e){acct.err=authErr(e);}
+    refreshAcct();return;}
+  if(d==='acct-sync'){clearTimeout(syncTimer);syncAccount();return;}
+  if(d==='acct-out'){acct.confirmOut=true;refreshAcct();return;}
+  if(d==='acct-out-no'){acct.confirmOut=false;refreshAcct();return;}
+  if(d==='acct-out-yes'){acct.confirmOut=false;clearTimeout(syncTimer);
+    await syncAccount();        // last push before leaving
+    try{await fbm.signOut(fbAuth);}catch(e){}
+    save=freshKeepSettings(save);writeLocal();try{localStorage.removeItem(SYNC_KEY);}catch(e){}
+    acct.user=null;acct.state='out';acct.synced=0;acct.email='';applyLook();render();toast('Signed out');return;}
 }
 
 /* ---------- look ---------- */
@@ -1152,7 +1416,7 @@ function homeHTML(){
       <p class="hint">${s.mode==='duel'?`<span>Each miss adds 5 seconds</span><span>Both players get level ${Math.round(BANDS[s.diff][2])} problems</span><span>Doesn't change your stats or rank</span>`:`${s.mode==='race'?'<span>Each miss adds 5 seconds</span>':''}<span>Levels ${BANDS[s.diff][0]}–${BANDS[s.diff][1]}, adjusting to how you do</span><span>Harder levels pay more · fast answers +1</span>`}</p>
     </section>
   </div>
-  <div class="stack">
+  <div class="stack">${acctNudge()}
     ${challengeCard()}
     ${rankCard()}
     <div class="card daily">
@@ -1346,6 +1610,7 @@ function decodeSave(code){
   try{code=String(code).replace(/\s+/g,'');if(!code.startsWith('CTO1.'))return null;
     const o=JSON.parse(decodeURIComponent(escape(atob(code.slice(5)))));
     if(!o||typeof o!=='object'||typeof o.carries!=='number'||!o.life||!o.ops)return null;
+    if(o.epoch!==SAVE_EPOCH)return {old:o};
     return migrate(o);}catch(e){return null;}
 }
 const opSyms=ops=>ops.split('+').sort((a,b)=>Object.keys(OPS).indexOf(a)-Object.keys(OPS).indexOf(b)).map(o=>OPS[o]?OPS[o].sym:o).join(' ');
@@ -1380,6 +1645,7 @@ function statsHTML(){
       <div class="tile"><b>${L.bestStreak}</b><span>Best streak</span></div>
       <div class="tile"><b>${save.totalEarned.toLocaleString()}</b><span>Carries earned</span></div>
     </div>
+    ${legacyHTML()}${acctHTML()}
     <section class="section" id="weekly"><div class="section-h"><h3>Weekly report</h3><p>This week vs last week</p></div>${weeklyReport()}</section>
     <section class="section"><div class="section-h"><h3>Rank ladder</h3><p>${save.rank.rr==null?'Take the placement test to get on the ladder':`${save.rank.rr} RR · peak ${labelOf(save.rank.peak)}`}</p></div>${ladderHTML()}</section>
     <section class="section"><div class="section-h"><h3>Speed over time</h3><p>Average time per correct answer, adjusted for level. Lower is faster.</p></div>${speedChart()}</section>
@@ -1398,7 +1664,7 @@ function statsHTML(){
         ${save.set.sound?`<div class="setting"><div><h4>Key notes</h4><p>Each number key plays a note as you type</p></div><button class="toggle" data-do="keysounds" aria-pressed="${save.set.keySounds!==false}" aria-label="Key notes"></button></div>
         <div class="setting"><div><h4>Volume</h4><p>Sound pack: ${SOUNDS[save.eq.sound]?SOUNDS[save.eq.sound].name:'Chime'} · change it in the Shop</p></div><span class="btnrow"><input type="range" id="vol" min="0" max="100" step="5" value="${typeof save.set.vol==='number'?save.set.vol:70}" aria-label="Volume"><button class="buy alt" data-do="testsound">Test</button></span></div>
         ${navigator.audioSession?`<div class="setting"><div><h4>Play when on silent</h4><p>For iPhone. Sounds play even with the silent switch on, but this pauses music from other apps.</p></div><button class="toggle" data-do="silent" aria-pressed="${!!save.set.ignoreSilent}" aria-label="Play when on silent"></button></div>`:''}`:''}
-        <div class="setting"><div><h4>Progress</h4><p>${syncText}</p></div></div>
+        <div class="setting"><div><h4>Progress</h4><p data-sync-note>${syncNote()||syncText}</p></div></div>
         <div class="setting col"><div><h4>Move progress between devices</h4><p>Copy a save code here, then paste it into Carry the One on your other device.</p></div>
           <div class="btnrow"><button class="buy alt" data-do="export">Copy save code</button>${exportMsg?`<span class="msg good">${exportMsg}</span>`:''}</div>
           ${exportShown?`<textarea class="code" id="export-code" readonly aria-label="Your save code">${encodeSave()}</textarea><p class="muted" style="margin:0;font-size:12.5px">Copying was blocked here, so select the code above and copy it yourself.</p>`:''}
@@ -1407,7 +1673,7 @@ function statsHTML(){
             <div class="btnrow"><button class="danger" data-do="import-no">Cancel</button><button class="buy" data-do="import-yes">Replace progress</button></div>`
             :`<div class="btnrow"><button class="buy alt" data-do="import">Load save code</button>${importMsg?`<span class="msg bad">${importMsg}</span>`:''}</div>`}
         </div>
-        <div class="setting"><div><h4>Reset everything</h4><p>Clears carries, purchases and stats.</p></div>${confirmReset?`<span style="display:flex;gap:6px"><button class="danger" data-do="reset-no">Keep</button><button class="danger solid" data-do="reset-yes">Erase</button></span>`:`<button class="danger" data-do="reset">Reset</button>`}</div>
+        <div class="setting"><div><h4>Reset everything</h4><p>${acct.state==='in'?'Clears carries, purchases and stats on every device signed in to your account.':'Clears carries, purchases and stats.'}</p></div>${confirmReset?`<span style="display:flex;gap:6px"><button class="danger" data-do="reset-no">Keep</button><button class="danger solid" data-do="reset-yes">Erase</button></span>`:`<button class="danger" data-do="reset">Reset</button>`}</div>
       </div></section>
   </div>`;
 }
@@ -1846,6 +2112,11 @@ document.addEventListener('click',e=>{
   if(t.dataset.act==='daily'||t.dataset.act==='placement'){sfx('tap');shareMsg='';$('#layer').innerHTML='';startRun(t.dataset.act);return;}
   if(t.dataset.speedop){speedOp=t.dataset.speedop;render();return;}
   const d=t.dataset.do;if(!d)return;
+  if(d.startsWith('acct-')){acctAction(d);return;}
+  if(d==='legacy-move'){if(canTransfer())transferLegacy();return;}
+  if(d==='legacy-drop'){legacyConfirm=true;render();return;}
+  if(d==='legacy-keep'){legacyConfirm=false;render();return;}
+  if(d==='legacy-drop-yes'){legacyConfirm=false;try{localStorage.removeItem(LEGACY_KEY);}catch(e){}render();toast('Old progress deleted');return;}
   if(d==='buy'){const kind=t.dataset.kind,id=t.dataset.id,item=(kind==='skins'?SKINS:kind==='inks'?INKS:kind==='sounds'?SOUNDS:FX)[id];
     if(save.carries<item.price||(item.rank!=null&&curTi()<item.rank)||save.owned[kind].includes(id))return;save.carries-=item.price;save.owned[kind].push(id);
     if(kind==='skins')save.eq.skin=id;else if(kind==='inks')save.eq.ink=id;else if(kind==='sounds')save.eq.sound=id;else save.eq.fx[id]=true;
@@ -1872,13 +2143,17 @@ document.addEventListener('click',e=>{
     const fail=()=>{exportShown=true;render();const ta=document.getElementById('export-code');if(ta){ta.focus();ta.select();}};
     try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(code).then(done,fail);else fail();}catch(e){fail();}
     return;}
-  if(d==='import'){const v=decodeSave(importText);if(!v){importMsg=importText.trim()?'That code isn\'t a complete save code. Copy it again and paste the whole thing.':'Paste a save code first.';render();return;}
+  if(d==='import'){const v=decodeSave(importText);if(v&&v.old){
+      if(!hasProgress(v.old)){importMsg='That save code has no progress in it.';render();return;}
+      stashLegacy(v.old);importText='';importMsg='';render();toast('Old progress found. See the card at the top of Stats.');
+      const a=document.getElementById('legacy');if(a)a.scrollIntoView({block:'center'});return;}
+    if(!v){importMsg=importText.trim()?'That code isn\'t a complete save code. Copy it again and paste the whole thing.':'Paste a save code first.';render();return;}
     importMsg='';pendingImport=v;render();return;}
   if(d==='import-no'){pendingImport=null;render();return;}
-  if(d==='import-yes'){save=pendingImport;pendingImport=null;importText='';persist();applyLook();render();toast('Progress loaded');return;}
+  if(d==='import-yes'){save=pendingImport;save.replacedAt=Date.now();pendingImport=null;importText='';persist();applyLook();render();toast('Progress loaded');return;}
   if(d==='reset'){confirmReset=true;render();return;}
   if(d==='reset-no'){confirmReset=false;render();return;}
-  if(d==='reset-yes'){confirmReset=false;save=freshSave();persist();applyLook();render();toast('Progress erased');return;}
+  if(d==='reset-yes'){confirmReset=false;save=freshKeepSettings(save);save.replacedAt=Date.now();persist();applyLook();render();toast('Progress erased');return;}
 });
 document.addEventListener('input',e=>{if(e.target&&e.target.id==='vol'){save.set.vol=+e.target.value;if(SND.out)SND.out.gain.value=volLevel();}});
 document.addEventListener('change',e=>{if(e.target&&e.target.id==='vol'){persist();sfx('preview');}});
@@ -3409,7 +3684,7 @@ window.__ag=()=>ag&&{id:ag.id,hearts:ag.hearts,score:ag.score,over:ag.over,done:
   floor:ag.floor,state:ag.state,mon:ag.mon?{name:ag.mon.name,hp:ag.mon.hp,max:ag.mon.max,charge:ag.mon.charge,ans:ag.mon.prob?fmt(ag.mon.prob.ans):null,text:ag.mon.prob?ag.mon.prob.text:null}:null};
 
 window.__gen=(op,l)=>{const p=gen(op,l);return{text:p.text,ans:fmt(p.ans),ex:explain(p)};};
-window.__t={halt(){const S=ag||inv;if(S){S.running=false;cancelAnimationFrame(S.raf);}},agStep:dt=>{if(ag&&!ag.done)agStep(ag,dt);},invStep:dt=>{if(inv&&!inv.done)invUpdate(dt);},
+window.__t={sync:()=>syncAccount(),save:()=>save,persist:()=>persist(),halt(){const S=ag||inv;if(S){S.running=false;cancelAnimationFrame(S.raf);}},agStep:dt=>{if(ag&&!ag.done)agStep(ag,dt);},invStep:dt=>{if(inv&&!inv.done)invUpdate(dt);},
   press:k=>ag?agPress(k):inv?invPress(k):null,ag:()=>ag,inv:()=>inv,targets:()=>invTargets().map(t=>({kind:t.kind,ans:fmt(t.prob.ans),op:t.prob.op,level:t.prob.level,y:t.y,arm:!!(t.o&&t.o.armor)})),
   g:()=>g&&g.p?{ans:fmt(g.p.ans),text:g.p.text,op:g.p.op,level:g.p.level,locked:g.locked,mode:g.mode,streak:g.streak}:null};
 /* read-only snapshot for automated playtesting */
@@ -3418,6 +3693,8 @@ window.__inv=()=>inv&&{wave:inv.wave,hearts:inv.hearts,score:inv.score,state:inv
 
 /* ---------- boot ---------- */
 rollDaily();applyLook();render();initCloud();
+initAccounts();
+if(wipedOld)setTimeout(()=>toast(IS_PWA?'v2.5 fresh start. Sign in to bring your old progress back.':'v2.5 fresh start. Your old progress is saved in Stats.'),900);
 (function announce(){
   const KEY='carry-the-one-version';let seen=null;
   try{seen=localStorage.getItem(KEY);localStorage.setItem(KEY,APP_VERSION);}catch(e){return;}
